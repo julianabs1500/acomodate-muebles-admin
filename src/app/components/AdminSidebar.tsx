@@ -20,7 +20,8 @@ const menuItems: MenuItem[] = [
   { label: 'Productos', href: '/admin/productos', icon: '🛋️' },
   { label: 'Promoción', href: '/admin/promocion', icon: '🏷️' },
   { label: 'Contenido del sitio', href: '/admin/contenido', icon: '📄' },
-  { label: 'Reseñas', href: '/admin/resenas', icon: '⭐' },
+  { label: 'Proyectos', href: '/admin/proyectos', icon: '✨' },
+  { label: 'Sobre Nosotros', href: '/admin/nosotros-admin', icon: '👥' }, // <-- Pestaña agregada aquí
   { label: 'Quejas y reclamos', href: '/admin/reclamos', icon: '⚠️' },
   { label: 'Pagos', href: '/admin/pagos', icon: '💳' },
 ];
@@ -118,7 +119,10 @@ export default function AdminSidebar() {
 
           <nav className="space-y-1 text-xs uppercase tracking-widest font-medium">
             {menuItems.map((item) => {
-              const isActive = pathname === item.href;
+              const isActive =
+                item.href === '/admin'
+                  ? pathname === '/admin'
+                  : pathname.startsWith(item.href);
 
               return (
                 <Link

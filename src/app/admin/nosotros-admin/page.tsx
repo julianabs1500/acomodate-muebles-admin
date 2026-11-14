@@ -5,7 +5,7 @@ import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import Link from 'next/link';
 import Image from 'next/image';
-import { db, storage } from '../lib/firebase';
+import { db, storage } from '@/app/lib/firebase';
 
 const HISTORIA_INICIAL = `Detrás de Acomódate Muebles hay una historia de amor, sueños y perseverancia. Somos Winny Ríos y Cristian Rodríguez, una pareja que decidió construir no solo una empresa, sino también un futuro juntos.
 

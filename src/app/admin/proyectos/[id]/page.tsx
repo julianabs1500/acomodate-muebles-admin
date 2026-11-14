@@ -1,15 +1,20 @@
 'use client';
 
-import { useState } from 'react';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { useState, useEffect } from 'react';
+import { collection, addDoc, doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 import { db, storage } from '@/app/lib/firebase';
 
-export default function NuevoProyectoPage() {
+export default function ProyectoFormPage() {
   const router = useRouter();
+  const params = useParams();
+  
+  // Si existe un parámetro 'id', estamos editando; si no, estamos creando.
+  const proyectoId = params?.id as string | undefined;
+  const esEdicion = Boolean(proyectoId);
 
   const [titulo, setTitulo] = useState('');
   const [subtitulo, setSubtitulo] = useState('');
@@ -25,15 +30,62 @@ export default function NuevoProyectoPage() {
 
   // Imágenes
   const [imagenPrincipalFile, setImagenPrincipalFile] = useState<File | null>(null);
-  const [previewPrincipal, setPreviewPrincipal] = useState<string | null>(null);
+  const [previewPrincipal, setPreviewPrincipal] = useState<string | null>(null); // Puede ser URL de Firebase o ObjectURL local
 
   const [imagenesGaleriaFiles, setImagenesGaleriaFiles] = useState<File[]>([]);
-  const [previewsGaleria, setPreviewsGaleria] = useState<string[]>([]);
+  const [previewsGaleria, setPreviewsGaleria] = useState<string[]>([]); // URLs nuevas locales
+  const [galeriaExistenteUrls, setGaleriaExistenteUrls] = useState<string[]>([]); // URLs que ya estaban en Firestore
 
   const [cargando, setCargando] = useState(false);
+  const [cargandoDatos, setCargandoDatos] = useState(esEdicion);
   const [mensajeEstado, setMensajeEstado] = useState('');
 
   const inputEstilo = "w-full border border-gray-200 rounded-xl p-3 text-sm text-[#1A1A1A] font-medium placeholder:text-gray-400 focus:outline-none focus:border-[#8C6D53] bg-white";
+
+  // Si estamos editando, cargamos los datos del proyecto al montar el componente
+  useEffect(() => {
+    if (!esEdicion || !proyectoId) return;
+
+    const cargarProyecto = async () => {
+      try {
+        setCargandoDatos(true);
+        const docRef = doc(db, 'proyectos', proyectoId);
+        const docSnap = await getDoc(docRef);
+
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          setTitulo(data.titulo || '');
+          setSubtitulo(data.subtitulo || '');
+          setCategoria(data.categoria || 'Salas');
+          setDescripcion(data.descripcion || '');
+          setEsBannerPrincipal(data.esBannerPrincipal || false);
+          
+          if (data.imagen) {
+            setPreviewPrincipal(data.imagen);
+          }
+
+          if (data.videoUrl) {
+            setVideoUrlInput(data.videoUrl);
+            setTipoVideo('url');
+          }
+
+          if (data.imagenesGaleria && Array.isArray(data.imagenesGaleria)) {
+            setGaleriaExistenteUrls(data.imagenesGaleria);
+          }
+        } else {
+          alert('El proyecto no existe.');
+          router.push('/');
+        }
+      } catch (error) {
+        console.error('Error al cargar el proyecto:', error);
+        alert('Hubo un error al cargar los datos del proyecto.');
+      } finally {
+        setCargandoDatos(false);
+      }
+    };
+
+    cargarProyecto();
+  }, [esEdicion, proyectoId, router]);
 
   const handlePrincipalChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -52,7 +104,11 @@ export default function NuevoProyectoPage() {
     }
   };
 
-  const eliminarFotoGaleria = (index: number) => {
+  const eliminarFotoGaleriaExistente = (index: number) => {
+    setGaleriaExistenteUrls((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const eliminarFotoGaleriaNueva = (index: number) => {
     setImagenesGaleriaFiles((prev) => prev.filter((_, i) => i !== index));
     setPreviewsGaleria((prev) => prev.filter((_, i) => i !== index));
   };
@@ -60,7 +116,7 @@ export default function NuevoProyectoPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!imagenPrincipalFile) {
+    if (!previewPrincipal && !imagenPrincipalFile) {
       alert('Por favor selecciona la imagen principal del proyecto.');
       return;
     }
@@ -68,30 +124,31 @@ export default function NuevoProyectoPage() {
     try {
       setCargando(true);
 
-      // 1. Subir Imagen Principal
-      setMensajeEstado('Subiendo imagen principal...');
-      const mainStorageRef = ref(storage, `proyectos/principal_${Date.now()}_${imagenPrincipalFile.name}`);
-      await uploadBytes(mainStorageRef, imagenPrincipalFile);
-      const urlPrincipal = await getDownloadURL(mainStorageRef);
+      // 1. Manejar Imagen Principal
+      let urlPrincipal = previewPrincipal && !imagenPrincipalFile ? previewPrincipal : '';
+      if (imagenPrincipalFile) {
+        setMensajeEstado('Subiendo imagen principal...');
+        const mainStorageRef = ref(storage, `proyectos/principal_${Date.now()}_${imagenPrincipalFile.name}`);
+        await uploadBytes(mainStorageRef, imagenPrincipalFile);
+        urlPrincipal = await getDownloadURL(mainStorageRef);
+      }
 
-      // 2. Subir Galería de Imágenes
-      const urlsGaleria: string[] = [];
+      // 2. Manejar Galería de Imágenes (mantener las existentes + subir las nuevas)
+      let urlsGaleriaFinales = [...galeriaExistenteUrls];
       if (imagenesGaleriaFiles.length > 0) {
-        setMensajeEstado(`Subiendo ${imagenesGaleriaFiles.length} fotos de galería...`);
+        setMensajeEstado(`Subiendo ${imagenesGaleriaFiles.length} fotos nuevas de galería...`);
         for (let i = 0; i < imagenesGaleriaFiles.length; i++) {
           const file = imagenesGaleriaFiles[i];
           const galStorageRef = ref(storage, `proyectos/galeria_${Date.now()}_${file.name}`);
           await uploadBytes(galStorageRef, file);
           const urlGal = await getDownloadURL(galStorageRef);
-          urlsGaleria.push(urlGal);
+          urlsGaleriaFinales.push(urlGal);
         }
       }
 
-      // 3. Procesar Video (si seleccionó archivo o URL)
-      let finalVideoUrl = '';
-      if (tipoVideo === 'url' && videoUrlInput.trim()) {
-        finalVideoUrl = videoUrlInput.trim();
-      } else if (tipoVideo === 'archivo' && videoFile) {
+      // 3. Procesar Video
+      let finalVideoUrl = videoUrlInput.trim();
+      if (tipoVideo === 'archivo' && videoFile) {
         setMensajeEstado('Subiendo archivo de video...');
         const videoStorageRef = ref(storage, `proyectos/videos/video_${Date.now()}_${videoFile.name}`);
         await uploadBytes(videoStorageRef, videoFile);
@@ -100,22 +157,34 @@ export default function NuevoProyectoPage() {
 
       const slugGenerado = titulo.toLowerCase().trim().replace(/ /g, '-').replace(/[^\w-]+/g, '');
 
-      // 4. Guardar en Firestore
-      setMensajeEstado('Guardando proyecto en la base de datos...');
-      await addDoc(collection(db, 'proyectos'), {
+      const datosProyecto = {
         titulo: titulo.trim(),
         subtitulo: subtitulo.trim(),
         categoria,
         descripcion: descripcion.trim() || '',
         videoUrl: finalVideoUrl,
         imagen: urlPrincipal,
-        imagenesGaleria: urlsGaleria,
+        imagenesGaleria: urlsGaleriaFinales,
         esBannerPrincipal,
         slug: slugGenerado,
-        creadoEn: serverTimestamp(),
-      });
+      };
 
-      alert('¡Proyecto registrado con éxito!');
+      if (esEdicion && proyectoId) {
+        // 4. Actualizar en Firestore
+        setMensajeEstado('Actualizando proyecto...');
+        const docRef = doc(db, 'proyectos', proyectoId);
+        await updateDoc(docRef, datosProyecto);
+        alert('¡Proyecto actualizado con éxito!');
+      } else {
+        // 4. Guardar nuevo en Firestore
+        setMensajeEstado('Guardando proyecto en la base de datos...');
+        await addDoc(collection(db, 'proyectos'), {
+          ...datosProyecto,
+          creadoEn: serverTimestamp(),
+        });
+        alert('¡Proyecto registrado con éxito!');
+      }
+
       router.push('/');
     } catch (error) {
       console.error('Error al guardar el proyecto:', error);
@@ -126,6 +195,14 @@ export default function NuevoProyectoPage() {
     }
   };
 
+  if (cargandoDatos) {
+    return (
+      <div className="min-h-screen bg-[#FDFBF7] flex items-center justify-center">
+        <p className="text-xs uppercase tracking-widest text-gray-500 animate-pulse">Cargando datos del proyecto...</p>
+      </div>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#FDFBF7] py-12 px-6">
       <div className="max-w-4xl mx-auto">
@@ -135,7 +212,9 @@ export default function NuevoProyectoPage() {
             <span className="text-[10px] tracking-[0.3em] uppercase text-gray-500 block font-sans">
               SECCIÓN PROYECTOS ADMIN
             </span>
-            <h1 className="font-serif text-3xl text-[#1A1A1A]">Nuevo Proyecto Destacado</h1>
+            <h1 className="font-serif text-3xl text-[#1A1A1A]">
+              {esEdicion ? 'Editar Proyecto' : 'Nuevo Proyecto Destacado'}
+            </h1>
           </div>
           <Link
             href="/"
@@ -256,22 +335,34 @@ export default function NuevoProyectoPage() {
             {/* Galería de imágenes */}
             <div>
               <label className="block text-xs uppercase tracking-wider text-[#1A1A1A] mb-3 font-semibold">
-                Galería de Imágenes Adicionales (Cuadros opcionales)
+                Galería de Imágenes Adicionales
               </label>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4">
-                {previewsGaleria.map((prevUrl, idx) => (
-                  <div key={idx} className="relative w-full h-32 rounded-xl overflow-hidden border border-gray-200 group bg-gray-50">
-                    <Image
-                      src={prevUrl}
-                      alt={`Galeria ${idx + 1}`}
-                      fill
-                      className="object-cover"
-                    />
+                {/* Fotos que ya estaban guardadas en Firebase */}
+                {galeriaExistenteUrls.map((url, idx) => (
+                  <div key={`ext-${idx}`} className="relative w-full h-32 rounded-xl overflow-hidden border border-gray-200 group bg-gray-50">
+                    <Image src={url} alt={`Galeria existente ${idx + 1}`} fill className="object-cover" />
                     <button
                       type="button"
-                      onClick={() => eliminarFotoGaleria(idx)}
+                      onClick={() => eliminarFotoGaleriaExistente(idx)}
                       className="absolute top-2 right-2 bg-red-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                      title="Eliminar foto"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+
+                {/* Nuevas fotos seleccionadas */}
+                {previewsGaleria.map((prevUrl, idx) => (
+                  <div key={`new-${idx}`} className="relative w-full h-32 rounded-xl overflow-hidden border border-gray-200 group bg-gray-50">
+                    <Image src={prevUrl} alt={`Galeria nueva ${idx + 1}`} fill className="object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => eliminarFotoGaleriaNueva(idx)}
+                      className="absolute top-2 right-2 bg-red-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                      title="Eliminar foto"
                     >
                       ✕
                     </button>
@@ -292,7 +383,7 @@ export default function NuevoProyectoPage() {
               </div>
             </div>
 
-            {/* OPCIÓN DE VIDEO: LINK O SUBIR ARCHIVO */}
+            {/* OPCIÓN DE VIDEO */}
             <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-4">
               <label className="block text-xs uppercase tracking-wider text-[#1A1A1A] font-semibold">
                 Video Opcional del Proyecto
@@ -385,7 +476,7 @@ export default function NuevoProyectoPage() {
             disabled={cargando}
             className="w-full bg-[#1A1A1A] text-white hover:bg-[#8C6D53] transition-colors py-4 rounded-xl text-xs uppercase tracking-widest font-semibold disabled:bg-gray-400 cursor-pointer shadow-sm"
           >
-            {cargando ? 'Publicando Proyecto...' : 'Publicar Proyecto en la Tienda'}
+            {cargando ? 'Guardando cambios...' : (esEdicion ? 'Actualizar Proyecto' : 'Publicar Proyecto en la Tienda')}
           </button>
         </form>
 
