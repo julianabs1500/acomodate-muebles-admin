@@ -20,11 +20,13 @@ const subcategoriasPorCategoria: Record<string, string[]> = {
     'Mesas Auxiliares',
     'Aparadores',
     'Consolas',
-    'Módulos Flotantes'
+    'Módulos Flotantes',
+    'Sillas',             // <-- Agregado como subcategoría de salas
+    'Poltronas'           // <-- Agregado como subcategoría de salas
   ],
   comedores: ['Mesas de Comedor', 'Sillas de Comedor', 'Bifes y Vitrinas'],
-  dormitorios: ['Camas', 'Nocheros', 'Clósets', 'Tocadores'],
-  sillas: ['Poltronas', 'Sillas de Oficina', 'Bancos y Bar']
+  dormitorios: ['Camas', 'Nocheros', 'Clósets', 'Tocadores']
+  // Se eliminó la categoría principal 'sillas' de aquí
 };
 
 interface ColorItem {
@@ -198,15 +200,15 @@ export default function NuevoProductoPage() {
         descripcion: descripcion.trim() || '',
         medidas: objetoMedidas,
         materiales: objetoMateriales,
-        colores: coloresLista, // <-- Array de colores opcionales [{nombre, codigoHex}]
-        imagenesMateriales: urlsMateriales, // <-- URLs de las texturas/materiales
+        colores: coloresLista,
+        imagenesMateriales: urlsMateriales,
         imagen: urlPrincipal,
         imagenes: urlsAmbientes.length > 0 ? urlsAmbientes : [urlPrincipal],
         creadoEn: serverTimestamp(),
       });
 
       alert('¡Mueble publicado con éxito en la tienda!');
-      router.push('/admin/productos'); // O ajusta a tu ruta de listado de productos
+      router.push('/admin/productos');
     } catch (error) {
       console.error('Error al guardar el producto:', error);
       alert('Ocurrió un error al intentar guardar el producto.');
@@ -286,7 +288,7 @@ export default function NuevoProductoPage() {
                   <option value="salas">Salas</option>
                   <option value="comedores">Comedores</option>
                   <option value="dormitorios">Dormitorios</option>
-                  <option value="sillas">Sillas y Poltronas</option>
+                  {/* Se eliminó la opción de Sillas y Poltronas como categoría principal */}
                 </select>
               </div>
 

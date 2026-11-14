@@ -20,11 +20,13 @@ const subcategoriasPorCategoria: Record<string, string[]> = {
     'Mesas Auxiliares',
     'Aparadores',
     'Consolas',
-    'Módulos Flotantes'
+    'Módulos Flotantes',
+    'Sillas',             // <-- Agregado como subcategoría de salas
+    'Poltronas'           // <-- Agregado como subcategoría de salas
   ],
   comedores: ['Mesas de Comedor', 'Sillas de Comedor', 'Bifes y Vitrinas'],
-  dormitorios: ['Camas', 'Nocheros', 'Clósets', 'Tocadores'],
-  sillas: ['Poltronas', 'Sillas de Oficina', 'Bancos y Bar']
+  dormitorios: ['Camas', 'Nocheros', 'Clósets', 'Tocadores']
+  // Se eliminó la categoría principal 'sillas' de aquí
 };
 
 interface ColorItem {
@@ -239,7 +241,6 @@ export default function EditarProductoPage({
 
       const galeriaFinal = [...imagenesAmbientesActuales, ...urlsNuevasAmbientes];
 
-      // Subir nuevas imágenes de materiales/texturas
       const urlsNuevosMateriales: string[] = [];
       if (materialesFilesNuevos.length > 0) {
         setMensajeEstado(`Subiendo ${materialesFilesNuevos.length} nuevas texturas...`);
@@ -370,7 +371,7 @@ export default function EditarProductoPage({
                   <option value="salas">Salas</option>
                   <option value="comedores">Comedores</option>
                   <option value="dormitorios">Dormitorios</option>
-                  <option value="sillas">Sillas y Poltronas</option>
+                  {/* Se eliminó la opción de Sillas y Poltronas como categoría principal */}
                 </select>
               </div>
 
@@ -656,7 +657,6 @@ export default function EditarProductoPage({
               <p className="text-[11px] text-gray-500">Gestiona las fotos de las texturas de tela o maderas de este mueble.</p>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4">
-                {/* Texturas ya guardadas */}
                 {imagenesMaterialesActuales.map((url, idx) => (
                   <div key={`mat-actual-${idx}`} className="relative w-full h-28 rounded-xl overflow-hidden border border-gray-200 group bg-white">
                     <Image src={url} alt={`Material actual ${idx}`} fill className="object-cover" />
@@ -670,7 +670,6 @@ export default function EditarProductoPage({
                   </div>
                 ))}
 
-                {/* Nuevas texturas seleccionadas */}
                 {previewsMaterialesNuevos.map((prevUrl, idx) => (
                   <div key={`mat-nuevo-${idx}`} className="relative w-full h-28 rounded-xl overflow-hidden border border-[#8C6D53] group bg-white">
                     <Image src={prevUrl} alt={`Material nuevo ${idx}`} fill className="object-cover" />
