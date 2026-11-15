@@ -1,33 +1,19 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, getDocs } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { db, storage } from '@/app/lib/firebase';
 
-const subcategoriasPorCategoria: Record<string, string[]> = {
-  salas: [
-    'Sofás',
-    'Salas en L',
-    'Sofá Camas',
-    'Reclinables',
-    'Sillones y Poltronas',
-    'Puff',
-    'Mesas de Centro',
-    'Mesas Auxiliares',
-    'Aparadores',
-    'Consolas',
-    'Módulos Flotantes',
-    'Sillas',             // <-- Agregado como subcategoría de salas
-    'Poltronas'           // <-- Agregado como subcategoría de salas
-  ],
-  comedores: ['Mesas de Comedor', 'Sillas de Comedor', 'Bifes y Vitrinas'],
-  dormitorios: ['Camas', 'Nocheros', 'Clósets', 'Tocadores']
-  // Se eliminó la categoría principal 'sillas' de aquí
-};
+interface CategoriaDoc {
+  id: string;
+  nombre: string;
+  slug: string;
+  subcategorias: string[];
+}
 
 interface ColorItem {
   nombre: string;
@@ -37,9 +23,13 @@ interface ColorItem {
 export default function NuevoProductoPage() {
   const router = useRouter();
   
+  // Lista de categorías obtenidas de Firestore
+  const [categoriasLista, setCategoriasLista] = useState<CategoriaDoc[]>([]);
+  const [subcategoriasDisponibles, setSubcategoriasDisponibles] = useState<string[]>([]);
+
   // Campos básicos
   const [nombre, setNombre] = useState('');
-  const [categoria, setCategoria] = useState('salas');
+  const [categoria, setCategoria] = useState('');
   const [subcategoria, setSubcategoria] = useState('');
   const [precio, setPrecio] = useState('');
   const [descripcion, setDescripcion] = useState('');
@@ -52,16 +42,14 @@ export default function NuevoProductoPage() {
   const [tapiz, setTapiz] = useState('');
   const [patas, setPatas] = useState('');
 
-  // Colores opcionales
+  // Colores y texturas
   const [coloresLista, setColoresLista] = useState<ColorItem[]>([]);
   const [colorNombreInput, setColorNombreInput] = useState('');
   const [colorHexInput, setColorHexInput] = useState('#8C6D53');
 
-  // Imágenes de materiales opcionales
   const [materialesFiles, setMaterialesFiles] = useState<File[]>([]);
   const [previewsMateriales, setPreviewsMateriales] = useState<string[]>([]);
 
-  // Archivos de imagen
   const [imagenPrincipalFile, setImagenPrincipalFile] = useState<File | null>(null);
   const [previewPrincipal, setPreviewPrincipal] = useState<string | null>(null);
 
@@ -74,10 +62,48 @@ export default function NuevoProductoPage() {
   const inputEstilo = "w-full border border-gray-200 rounded-xl p-3 text-sm text-[#1A1A1A] font-medium placeholder:text-gray-400 placeholder:font-normal focus:outline-none focus:border-[#8C6D53] bg-white";
   const inputPequenoEstilo = "w-full border border-gray-200 rounded-lg p-2.5 text-sm text-[#1A1A1A] font-medium placeholder:text-gray-400 placeholder:font-normal focus:outline-none focus:border-[#8C6D53] bg-white";
 
+  // 1. Cargar las categorías y subcategorías desde Firestore al montar la página
   useEffect(() => {
-    const subs = subcategoriasPorCategoria[categoria] || [];
-    setSubcategoria(subs[0] || '');
-  }, [categoria]);
+    async function cargarCategoriasRemotas() {
+      try {
+        const querySnapshot = await getDocs(collection(db, 'configuracion_categorias'));
+        const cats: CategoriaDoc[] = [];
+        querySnapshot.forEach((doc) => {
+          const data = doc.data();
+          cats.push({
+            id: doc.id,
+            nombre: data.nombre || doc.id,
+            slug: data.slug || doc.id,
+            subcategorias: data.subcategorias || [],
+          });
+        });
+
+        setCategoriasLista(cats);
+        if (cats.length > 0) {
+          setCategoria(cats[0].slug);
+          setSubcategoriasDisponibles(cats[0].subcategorias);
+          setSubcategoria(cats[0].subcategorias[0] || '');
+        }
+      } catch (error) {
+        console.error('Error al cargar categorías dinámicas:', error);
+      }
+    }
+    cargarCategoriasRemotas();
+  }, []);
+
+  // 2. Actualizar las subcategorías disponibles cuando el usuario cambie la categoría principal
+  const handleCambioCategoria = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const slugSeleccionado = e.target.value;
+    setCategoria(slugSeleccionado);
+    const catEncontrada = categoriasLista.find((c) => c.slug === slugSeleccionado);
+    if (catEncontrada) {
+      setSubcategoriasDisponibles(catEncontrada.subcategorias);
+      setSubcategoria(catEncontrada.subcategorias[0] || '');
+    } else {
+      setSubcategoriasDisponibles([]);
+      setSubcategoria('');
+    }
+  };
 
   const handlePrincipalChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -101,7 +127,6 @@ export default function NuevoProductoPage() {
     setPreviewsAmbientes((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Manejo de Colores
   const agregarColor = () => {
     if (!colorNombreInput.trim()) {
       alert('Por favor ingresa un nombre para el color.');
@@ -118,7 +143,6 @@ export default function NuevoProductoPage() {
     setColoresLista((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Manejo de Imágenes de Materiales
   const handleMaterialesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const newFiles = Array.from(e.target.files);
@@ -166,7 +190,6 @@ export default function NuevoProductoPage() {
         }
       }
 
-      // Subir imágenes de muestras de materiales opcionales
       const urlsMateriales: string[] = [];
       if (materialesFiles.length > 0) {
         setMensajeEstado(`Subiendo ${materialesFiles.length} imágenes de materiales...`);
@@ -282,13 +305,14 @@ export default function NuevoProductoPage() {
                 </label>
                 <select
                   value={categoria}
-                  onChange={(e) => setCategoria(e.target.value)}
+                  onChange={handleCambioCategoria}
                   className={`${inputEstilo} capitalize`}
                 >
-                  <option value="salas">Salas</option>
-                  <option value="comedores">Comedores</option>
-                  <option value="dormitorios">Dormitorios</option>
-                  {/* Se eliminó la opción de Sillas y Poltronas como categoría principal */}
+                  {categoriasLista.map((cat) => (
+                    <option key={cat.id} value={cat.slug}>
+                      {cat.nombre}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -302,7 +326,7 @@ export default function NuevoProductoPage() {
                   onChange={(e) => setSubcategoria(e.target.value)}
                   className={inputEstilo}
                 >
-                  {(subcategoriasPorCategoria[categoria] || []).map((sub) => (
+                  {subcategoriasDisponibles.map((sub) => (
                     <option key={sub} value={sub}>
                       {sub}
                     </option>
@@ -402,7 +426,7 @@ export default function NuevoProductoPage() {
             </div>
           </div>
 
-          {/* 3. DETALLES Y MEDIDAS */}
+          {/* 3. ESPECIFICACIONES TÉCNICAS */}
           <div className="space-y-6 pt-4 border-t border-gray-100">
             <h2 className="font-serif text-lg text-[#1A1A1A] border-b border-gray-100 pb-2">
               3. Especificaciones Técnicas
@@ -421,7 +445,6 @@ export default function NuevoProductoPage() {
               />
             </div>
 
-            {/* Medidas */}
             <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-4">
               <h3 className="text-xs uppercase tracking-widest text-[#1A1A1A] font-bold">
                 Medidas (Dimensiones)
@@ -460,7 +483,6 @@ export default function NuevoProductoPage() {
               </div>
             </div>
 
-            {/* Materiales */}
             <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-4">
               <h3 className="text-xs uppercase tracking-widest text-[#1A1A1A] font-bold">
                 Materiales
@@ -507,13 +529,10 @@ export default function NuevoProductoPage() {
               4. Opciones de Color y Muestras de Materiales (Opcional)
             </h2>
 
-            {/* Sección de Colores */}
             <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-4">
               <h3 className="text-xs uppercase tracking-widest text-[#1A1A1A] font-bold">
                 Paleta de Colores Disponibles
               </h3>
-              <p className="text-[11px] text-gray-500">Agrega los colores en los que se puede fabricar este mueble.</p>
-
               <div className="flex flex-col sm:flex-row gap-3 items-end">
                 <div className="w-full sm:flex-1">
                   <label className="block text-[11px] text-gray-700 font-medium mb-1">Nombre del Color</label>
@@ -551,8 +570,7 @@ export default function NuevoProductoPage() {
                 </button>
               </div>
 
-              {/* Lista de colores agregados */}
-              {coloresLista.length > 0 && (
+            {coloresLista.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-2">
                   {coloresLista.map((col, index) => (
                     <div 
@@ -577,13 +595,10 @@ export default function NuevoProductoPage() {
               )}
             </div>
 
-            {/* Sección de Imágenes de Materiales / Texturas */}
             <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-4">
               <h3 className="text-xs uppercase tracking-widest text-[#1A1A1A] font-bold">
                 Imágenes de Muestras de Materiales / Telas
               </h3>
-              <p className="text-[11px] text-gray-500">Sube fotos de las texturas de tela, maderas o acabados disponibles.</p>
-
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4">
                 {previewsMateriales.map((prevUrl, idx) => (
                   <div key={idx} className="relative w-full h-28 rounded-xl overflow-hidden border border-gray-200 group bg-white">

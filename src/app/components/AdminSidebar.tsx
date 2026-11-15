@@ -18,10 +18,11 @@ const menuItems: MenuItem[] = [
   { label: 'Inicio', href: '/admin', icon: '🏠' },
   { label: 'Pedidos', href: '/admin/pedidos', icon: '🛍️' },
   { label: 'Productos', href: '/admin/productos', icon: '🛋️' },
+  { label: 'Categorías', href: '/admin/categorias', icon: '🗂️' }, // 👈 Opción de categorías agregada
   { label: 'Promoción', href: '/admin/promocion', icon: '🏷️' },
   { label: 'Contenido del sitio', href: '/admin/contenido', icon: '📄' },
   { label: 'Proyectos', href: '/admin/proyectos', icon: '✨' },
-  { label: 'Sobre Nosotros', href: '/admin/nosotros-admin', icon: '👥' }, // <-- Pestaña agregada aquí
+  { label: 'Sobre Nosotros', href: '/admin/nosotros-admin', icon: '👥' },
   { label: 'Quejas y reclamos', href: '/admin/reclamos', icon: '⚠️' },
   { label: 'Pagos', href: '/admin/pagos', icon: '💳' },
 ];
